@@ -100,25 +100,30 @@ class CodeScaleGenerator:
     def _sample_defect_params(self, distortion_type: str):
         """Сохраняет параметры дефекта для воспроизводимости"""
         if distortion_type == "scratch":
+            max_width = max(1, self.height // 2)
             return {
                 "pos": np.random.randint(0, self.height),
-                "width": np.random.randint(1, 3),
-                "intensity": np.random.uniform(0.3, 0.7)
+                "width": np.random.randint(1, max(2, max_width + 1)),     
+                "intensity": np.random.uniform(0.1, 0.4)  
             }
         elif distortion_type == "spot":
+            max_h = max(1, self.height // 2)
+            max_w = max(3, self.width // 20)
             return {
-                "y": np.random.randint(0, self.height),
-                "x": np.random.randint(0, self.width),
-                "h": np.random.randint(1, min(3, self.height)),
-                "w": np.random.randint(1, min(4, self.width)),
+                "y": np.random.randint(0, max(1, self.height - max_h)),
+                "x": np.random.randint(0, max(1, self.width - max_w)),
+                "h": np.random.randint(1, max(2, max_h + 1)),   
+                "w": np.random.randint(3, max(4, max_w + 1)),    
                 "intensity": np.random.choice([
-                    np.random.uniform(0.0, 0.3),
-                    np.random.uniform(0.7, 1.0)
+                    np.random.uniform(0.0, 0.2),
+                    np.random.uniform(0.8, 1.0)
                 ])
             }
         elif distortion_type == "lighting":
+            base_profile = np.linspace(0.4, 1.6, self.width)
+            sinusoidal = 0.3 * np.sin(2 * np.pi * np.linspace(0, 3, self.width))
             return {
-                "profile": np.linspace(0.7, 1.3, self.width)
+                "profile": base_profile + sinusoidal
             }
         return {}
             
@@ -148,27 +153,39 @@ class CodeScaleGenerator:
                 distorted[i] = np.convolve(distorted[i], kernel, mode="same")
                 
         elif distortion_type == "noise":
-            noise = np.random.normal(0, 0.1, distorted.shape)
+            noise = np.random.normal(0, 0.25, distorted.shape)
             distorted = distorted + noise
+            salt_pepper = np.random.rand(*distorted.shape)
+            distorted[salt_pepper < 0.025] = 0  # Pepper
+            distorted[salt_pepper > 0.975] = 1  # Salt
             
         elif distortion_type == "scratch":
-            scratch_pos = np.random.randint(0, self.height)
-            scratch_width = np.random.randint(1, 3)
-            scratch_intensity = np.random.uniform(0.3, 0.7)
-            distorted[scratch_pos:scratch_pos+scratch_width, :] *= scratch_intensity
+            num_scratches = np.random.randint(1, min(4, self.height + 1))
+            for _ in range(num_scratches):
+                scratch_pos = np.random.randint(0, self.height)
+                scratch_width = np.random.randint(1, max(2, self.height // 2 + 1))
+                scratch_intensity = np.random.uniform(0.1, 0.5)
+                distorted[scratch_pos:scratch_pos+scratch_width, :] *= scratch_intensity
             
         elif distortion_type == "lighting":
-            lighting_profile = np.linspace(0.7, 1.3, self.width)
+            lighting_profile = np.linspace(0.4, 1.6, self.width)
+            lighting_profile = 0.5 * lighting_profile + 0.5 * np.sin(2 * np.pi * np.linspace(0, 2, self.width))
             distorted *= lighting_profile.reshape(1, -1)
 
         elif distortion_type == "spot":
-            num_spots = np.random.randint(1, 4)  
+            num_spots = np.random.randint(2, 7)
+            max_h = max(10, self.height // 2)
+            max_w = max(30, self.width // 20)
             for _ in range(num_spots):
-                y = np.random.randint(0, self.height)
-                x = np.random.randint(0, self.width)
-                spot_h = np.random.randint(1, min(3, self.height - y + 1))
-                spot_w = np.random.randint(1, min(4, self.width - x + 1))
-                intensity = np.random.choice([np.random.uniform(0.0, 0.3), np.random.uniform(0.7, 1.0)])
+                y = np.random.randint(0, max(1, self.height - max_h + 1))
+                x = np.random.randint(0, max(1, self.width - max_w + 1))
+                
+                spot_h = np.random.randint(1, max(2, min(max_h + 1, self.height - y + 1)))
+                spot_w = np.random.randint(3, max(4, min(max_w + 1, self.width - x + 1)))
+                intensity = np.random.choice([
+                    np.random.uniform(0.0, 0.2),
+                    np.random.uniform(0.8, 1.0)
+                ])
                 distorted[y:y+spot_h, x:x+spot_w] = intensity
 
         elif distortion_type == "noise_scratch_blur":

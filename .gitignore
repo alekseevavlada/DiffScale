@@ -19,13 +19,11 @@ var/
 .installed.cfg
 *.egg
 
-# Virtual Environment
 .venv/
 venv/
 ENV/
 .env
 
-# IDE / Editors
 .vscode/
 .idea/
 *.swp
@@ -33,13 +31,12 @@ ENV/
 .DS_Store
 Thumbs.db
 
-# Data & Models 
-data/
+clean/
+distorted/
 checkpoints/
 outputs/
 logs/
 
-# OS
 .DS_Store
 .DS_Store?
 ._*
@@ -48,14 +45,12 @@ logs/
 ehthumbs.db
 Thumbs.db
 
-# Logs and databases
 *.log
 *.sqlite
 
-# Environment variables
 .env
 .env.local
 
-# Temporary files
 *.tmp
 *.bak
+*.pdf

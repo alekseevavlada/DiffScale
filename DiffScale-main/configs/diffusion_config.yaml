@@ -1,6 +1,6 @@
 data:
   image_width: 800  # Длина
-  image_height: 4   # Высота
+  image_height: 4  # Высота
   num_channels: 1
   
 generation:
