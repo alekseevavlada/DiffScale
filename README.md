@@ -1,106 +1,110 @@
 # DiffScale
 
-**Synthetic Code Scale Generation via Conditional Diffusion Models for Robust Angular Sensing**
+DiffScale contains two research components for optical incremental scales:
 
-DiffScale is a deep learning framework designed to generate synthetic images of optical code scales used in digital angle transducers. The system leverages conditional diffusion models to produce both ideal and realistically distorted image sequences (800x4 pixels), enabling robust training and evaluation of angular reading algorithms under adverse conditions typical of robotic applications.
+- **Subpixel-Processing** — reading measured monochrome TIFF images, inspecting contrast and estimating relative horizontal grating displacement.
+- **DiffScale-main** — experimental generation of synthetic clean/distorted scale images and conditional diffusion training/inference (separate from the measured-data analysis).
 
-## Overview
+## Real TIFF readout
 
-Digital angle transducers based on pseudo-random and incremental code scales are critical components in precision motion control systems. However, their reliability is often compromised by optical distortions such as motion blur, sensor noise, scratches, dust spots, and non-uniform illumination.
+The recorded dataset is in `Subpixel-Processing/data/img 0112226/` (the directory name is preserved as committed). The notebook also accepts the spelling `img 01122026`.
 
-DiffScale addresses this challenge by:
+| Recording | Frames | Width × height |
+| --- | ---: | --- |
+| Optical target (mira), seven standalone TIFFs | 7 | 2048 × 1088 px |
+| 114 fps, 1,65 ms, 1 dB (folder label) | 700 | 2048 × 4 px |
+| 85 fps, 3,258 ms, 1,5 dB | 600 | 2048 × 4 px |
+| 85 fps, 3,258 ms, 3,27 dB | 580 | 2048 × 4 px |
+| 85 fps, 3,258 ms, 6 dB | 580 | 2048 × 4 px |
 
-- Generating physically consistent, temporally coherent sequences of code scale images that simulate continuous rotation.
+Folder names describe nominal acquisition settings; the notebook also reports the actual exposure and gain stored in the TIFF metadata. The 4-row ROI uses 10-bit digital values stored in 16-bit TIFFs; standalone target images include both 8- and 16-bit files.
 
-- Modeling static sensor-level defects (e.g., scratches or spots) that remain fixed in pixel coordinates across frames, reflecting real-world acquisition conditions.
+### Run the analysis
 
-- Providing a scalable, controllable, and fully synthetic data source that eliminates the need for costly and time-consuming physical data collection.
+From the repository root, preferably in a clean Python 3.10+ virtual environment:
 
-## Subpixel Displacement Estimation (`Subpixel.ipynb`)
-
-This repository includes a comprehensive study on **subpixel displacement estimation** using the generated datasets. The notebook `Subpixel.ipynb` implements and evaluates a pipeline for achieving nanometer-level resolution in tracking moving fringe patterns under severe distortions.
-
-## Key Features
-
-- **Conditional Diffusion Model**: A U-Net-based architecture conditioned on scale type (incremental or PRBS), distortion category, and spatial offset, enabling precise control over generated samples.
-
-- **Coherent Sequence Generation**: Each frame in a sequence is generated with a deterministic phase increment (`offset_t = offset_{t-1} + Δ`), ensuring temporal continuity.
-
-- **Realistic Distortion Modeling**: Supports multiple distortion types, including:
-
-    - Blur (motion),
-    - Gaussian noise,
-    - Scratches (simulated as localized intensity reductions),
-    - Lighting non-uniformity,
-    - Spot artifacts (dust or sensor defects),
-    - Combined and custom distortions.
-
-- **Reproducible Pipeline**: Configuration-driven via `configs/Diffusion.yaml`.
-- **Secure Inference**: Weights are loaded with `weights_only=True`.
-
-## Project Structure
-
-```
-DiffScale/
-├── DiffScale-main/           # Main project source code
-│   ├── configs/              # Model and training hyperparameters
-│   ├── data/                 # Generated datasets (excluded from Git)
-│   │   ├── clean/            # Ideal (distortion-free) scale images
-│   │   ├── distorted/        # Realistically distorted images
-│   │   └── metadata.csv      # Annotations: sequence_id, frame_id, offset, distortion_type, paths
-│   ├── src/
-│   │   ├── data_gen.py       # Synthetic data generator with coherent sequences
-│   │   ├── dataset.py        # PyTorch Dataset with conditional labels
-│   │   ├── model.py          # Conditional diffusion model and U-Net
-│   │   ├── train.py          # Training loop with checkpointing
-│   │   └── inference.py      # Sample generation from trained model
-│   ├── outputs/              # Model weights and generated samples
-│   ├── checkpoints/          # Training checkpoints (optimizer state, epoch, etc.)
-│   └── requirements.txt      # Python dependencies for the core framework
-├── Subpixel.ipynb            # Main research notebook for subpixel displacement estimation
-├── requirements.txt          # Python dependencies for the entire project (including Subpixel analysis)
-└── README.md                 # This file
-```
-
-## Usage
-
-Install dependencies:
 ```bash
-pip install -r requirements.txt
+python -m pip install -r Subpixel-Processing/requirements.txt
+jupyter lab Subpixel-Processing/notebooks/Subpixel.ipynb
 ```
 
-Navigate to the main project directory:
+Run all cells in order. The notebook contains the optical target images before/after a display contrast stretch, all 2,460 ROI profiles as kymograms, sample native four-row frames, per-recording parameters, readout trajectories, and precision diagnostics. The original TIFFs are never modified.
+
+Generated files in `Subpixel-Processing/outputs/real_tiff/` (ignored by Git):
+
+- `mira_parameters.csv`, `mira_contrast.png` — target image parameters/visualization;
+- `series_summary.csv` — measured period, contrast, saturation, noise estimates and spatial agreement;
+- `frame_readout.csv` — every ROI frame's filename, parameters, raw/corrected relative position and inter-frame step;
+- `series_*_images.png`, `displacement_diagnostics.png`, `precision_comparison.png` — image and readout figures.
+
+The [result snapshot](Subpixel-Processing/results/img_0112226/) contains the complete per-file CSV tables and representative contrast/precision figures from the checked-in recording, so the tables can be inspected without running Jupyter.
+
+### Results for the measured dataset
+
+All 2,467 TIFFs were processed (7 targets + 2,460 ROI frames). The following values were obtained without temporal filtering:
+
+| Recording (nominal folder label) | Estimated period (px) | Saturated samples (%) | Split-row position 1σ (px) | Split-row step 1σ (px) | Left/right step disagreement (px), raw → corrected |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 114 fps, 1 dB | 512.058 | 0.064 | 0.110 | 0.0480 | 0.962 → 0.146 |
+| 85 fps, 1.5 dB | 511.953 | 23.778 | 0.054 | 0.0228 | 0.862 → 0.276 |
+| 85 fps, 3.27 dB | 511.839 | 35.808 | 0.075 | 0.0252 | 0.188 → 0.149 |
+| 85 fps, 6 dB | 511.800 | 41.342 | 0.078 | 0.0302 | 0.186 → 0.118 |
+
+The 114-fps series is almost unclipped and shows the largest improvement in spatial step agreement after correction. The 85-fps/1.5-dB recording has the smallest split-row step noise, but significant clipping. Corrected left/right **position** disagreement remains 1.28–1.89 px (standard deviation); consequently the subpixel step-noise results are not proof of absolute subpixel position accuracy.
+
+![Contrast correction across all 700 frames of the 114-fps recording](Subpixel-Processing/results/img_0112226/series_01_images.png)
+
+### Method and limitations
+
+1. Load single-page monochrome TIFFs at their native bit depth; check frame order, missing IDs and array dimensions.
+2. For moving binary-grating recordings, compensate fixed nonuniform illumination using per-row/column temporal P10/P90 levels. Do not clip the measurement array or smooth data over time.
+3. Estimate the dominant spatial frequency using an averaged Hann-windowed power spectrum, with continuous peak refinement. For each frame, fit sine/cosine quadratures at that frequency. Unwrap phase and convert to relative displacement in image pixels. Positive motion is rightward. Adjacent motion must be below half a period; absolute position is ambiguous modulo the grating period.
+4. Compare raw and corrected signals. Estimate equivalent four-row 1σ noise from the standard deviation of the difference between two disjoint two-row readouts, divided by two. This approximation assumes independent, equal-noise channels. Also report unscaled left/right spatial disagreement.
+
+The measured period is approximately 512 px. Fractional-pixel readout does **not** establish physical resolution/accuracy: split-row differences can cancel common errors, clipped intensities cannot be recovered, and there is no independently supplied reference displacement or object-plane pixel calibration. The notebook does not convert pixels to nanometres unless `UM_PER_IMAGE_PIXEL` is set from a verified object-plane calibration. The standalone target images are visualized, not assigned an unsupported optical lp/mm resolution.
+
+No fixed 80-pixel period, assumed 0.5-pixel experimental step, forced mean calibration, Kalman smoothing, or synthetic-data accuracy claims are used for the real TIFF recordings. The redundant legacy notebook has been consolidated into `Subpixel.ipynb`; its old version remains in Git history.
+
+### Verification
+
 ```bash
-cd DiffScale-main
+python -m unittest discover -s Subpixel-Processing/tests -v
 ```
 
-Generate dataset (ideal + distorted sequences):
+Tests check native TIFF readout and numeric ordering, known fractional shifts (including phase wraps and motion sign), simulated nonuniform illumination and noise, and rejection of degenerate inputs. These are algorithm tests, not experimental calibration.
+
+## Synthetic diffusion experiments
+
+The synthetic generator currently creates incremental-scale PNG sequences using the settings in `DiffScale-main/configs/diffusion_config.yaml`. It is independent of the real TIFF pipeline; synthetic images and trained weights are not required by the notebook.
+
+The original modules are in `DiffScale-main/src/`. They use paths relative to the repository root (not relative to `DiffScale-main`). After installing the root requirements and a compatible PyTorch build, the intended entry points are:
+
 ```bash
+# Run from the repository root; POSIX shell
+export PYTHONPATH="$PWD/DiffScale-main"
+mkdir -p DiffScale-main/checkpoints DiffScale-main/outputs
 python -m src.data_gen
-```
-
-Train the diffusion model:
-```bash
-python -m src.data_gen
-```
-
-Generate synthetic samples:
-```bash
+python -m src.train
 python -m src.inference
 ```
 
-Run the subpixel analysis:
+Training requires the generated dataset; inference requires `DiffScale-main/outputs/model.pth`. The diffusion training/inference component was not validated as part of the measured-data readout.
 
-Open and execute `Subpixel.ipynb` in Jupyter Lab or Google Colab.
+## Structure
 
-All hyperparameters (image size, distortions, timesteps, network depth) are configurable in `DiffScale-main/configs/diffusion_config.yaml`.
-
-## References
-
-1. Zhao M, Yuan Y, Luo L, Li X. A Review: Absolute Linear Encoder Measurement Technology. Sensors. 2025; 25(19):5997. https://doi.org/10.3390/s25195997
-2. Jianxiang Liao, Xin Chen, Xindu Chen, Fangjian Zhang, and Han Wang "High speed image acquisition system of absolute encoder", Proc. SPIE 10322, Seventh International Conference on Electronics and Information Engineering, 103221C (23 January 2017); https://doi.org/10.1117/12.2265226
-3. Shi, Boxin & Zhao, Hang & Ben-Ezra, Moshe & Yeung, Sai-Kit & Fernandez-Cull, Christy & Shepard, Hamilton & Barsi, Christopher & Raskar, Ramesh. (2015). Sub-pixel Layout for Super-Resolution with Images in the Octic Group. 8689. 10.1007/978-3-319-10590-1_17. 
-4. Chang, Li & Xu, Hui & Liu, Ben & Li, Jian. (2010). All Digital Nanometer Subdivision Method to Process Coarse Grating Signal. Advanced Materials Research. 108-111. 1199-1204. 10.4028/www.scientific.net/AMR.108-111.1199. 
-5. Joseph D. Tobiason, Avron M. Zwilling, Casey E. Emtman. Compact Nanometer Resolution Fiber-optic Encoder with
-Embedded Reference Mark. Proceedings of the euspen International Conference, Delft (June 2010). 
-6. RESOLUTE optical absolute encoder series. https://www.renishaw.com/en/resolute-optical-absolute-encoder-series--37823?srsltid=AfmBOoqRuim0xJJDwzKioLOukfeyhXfnIczSu8chxkVGeBxQd_XaOkuh
+```
+DiffScale/
+├── DiffScale-main/
+│   ├── configs/diffusion_config.yaml
+│   ├── data/metadata.csv
+│   └── src/                  # Experimental synthetic pipeline
+├── Subpixel-Processing/
+│   ├── data/img 0112226/      # Measured TIFF files
+│   ├── notebooks/Subpixel.ipynb
+│   ├── results/img_0112226/  # Measured-result snapshot
+│   ├── real_tiff.py          # Reusable TIFF/contrast/phase analysis
+│   ├── tests/test_real_tiff.py
+│   └── requirements.txt      # Lightweight analysis dependencies
+├── requirements.txt          # Synthetic pipeline dependencies
+└── README.md
+```
