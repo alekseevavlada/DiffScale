@@ -28,7 +28,7 @@ python -m pip install -r Subpixel-Processing/requirements.txt
 jupyter lab Subpixel-Processing/notebooks/Subpixel.ipynb
 ```
 
-Run all cells in order. The notebook contains the optical target images before/after a display contrast stretch, all 2,460 ROI profiles as kymograms, sample native four-row frames, per-recording parameters, readout trajectories, and precision diagnostics. The original TIFFs are never modified.
+Run all cells in order. The notebook is written in Russian and contains the optical target images before/after a display contrast stretch, all 2,460 ROI profiles as kymograms, sample native four-row frames, per-recording parameters, readout trajectories, and precision diagnostics. Sections 6–9 add spatial harmonic filtering, optional temporal filtering, and a known-step simulation. The original TIFFs and baseline analysis module are never modified.
 
 Generated files in `Subpixel-Processing/outputs/real_tiff/` (ignored by Git):
 
@@ -54,16 +54,42 @@ The 114-fps series is almost unclipped and shows the largest improvement in spat
 
 ![Contrast correction across all 700 frames of the 114-fps recording](Subpixel-Processing/results/img_0112226/series_01_images.png)
 
-### Method and limitations
+### Baseline method and limitations
 
 1. Load single-page monochrome TIFFs at their native bit depth; check frame order, missing IDs and array dimensions.
 2. For moving binary-grating recordings, compensate fixed nonuniform illumination using per-row/column temporal P10/P90 levels. Do not clip the measurement array or smooth data over time.
 3. Estimate the dominant spatial frequency using an averaged Hann-windowed power spectrum, with continuous peak refinement. For each frame, fit sine/cosine quadratures at that frequency. Unwrap phase and convert to relative displacement in image pixels. Positive motion is rightward. Adjacent motion must be below half a period; absolute position is ambiguous modulo the grating period.
 4. Compare raw and corrected signals. Estimate equivalent four-row 1σ noise from the standard deviation of the difference between two disjoint two-row readouts, divided by two. This approximation assumes independent, equal-noise channels. Also report unscaled left/right spatial disagreement.
 
-The measured period is approximately 512 px. Fractional-pixel readout does **not** establish physical resolution/accuracy: split-row differences can cancel common errors, clipped intensities cannot be recovered, and there is no independently supplied reference displacement or object-plane pixel calibration. The notebook does not convert pixels to nanometres unless `UM_PER_IMAGE_PIXEL` is set from a verified object-plane calibration. The standalone target images are visualized, not assigned an unsupported optical lp/mm resolution.
+The measured period is approximately 512 px. Fractional-pixel readout does **not** establish physical resolution/accuracy: split-row differences can cancel common errors, clipped intensities cannot be recovered, and there is no independently supplied reference displacement or object-plane pixel calibration. The notebook uses the user-supplied sensor pixel pitch of 7 µm (7,000 nm) to report image-plane displacement and noise. To convert to the scale plane, divide by the independently calibrated absolute optical magnification. The standalone target images are visualized, not assigned an unsupported optical lp/mm resolution.
 
 No fixed 80-pixel period, assumed 0.5-pixel experimental step, forced mean calibration, Kalman smoothing, or synthetic-data accuracy claims are used for the real TIFF recordings. The redundant legacy notebook has been consolidated into `Subpixel.ipynb`; its old version remains in Git history.
+
+### Added filtering and image-plane resolution estimates
+
+The additive module `Subpixel-Processing/filtered_readout.py` does not replace the baseline `real_tiff.py`. It fits and combines odd spatial harmonics (up to 41, wavelength ≥12 px), rejects weak/ambiguous harmonics consistently across the five spatial channels, and preserves the full temporal sampling. The phase of each harmonic is disambiguated using the fundamental; motion-direction and phase-wrap tests use known displacements.
+
+| Recording | Fundamental step 1σ (nm) | Harmonic step 1σ (nm) | Conditional step 3σ (nm) | Harmonic position 1σ (nm) | Harmonic + SG step 1σ (nm) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 114 fps, 1 dB | 336.0 | 90.6 | 271.8 | 319.2 | 46.2 |
+| 85 fps, 1.5 dB | 159.7 | 75.4 | 226.1 | 266.1 | 37.9 |
+| 85 fps, 3.27 dB | 176.1 | 94.7 | 284.1 | 199.1 | 38.5 |
+| 85 fps, 6 dB | 211.5 | 100.7 | 302.2 | 183.5 | 37.0 |
+
+The best multiharmonic inter-frame split-row standard deviation is 0.01077 px (75.4 nm at the 7 µm sensor pitch). Conditional 3σ is a noise-based guide, not a calibrated minimum detectable step. Left/right position disagreement remains 1.24–1.49 px, and the 85-fps recordings are substantially clipped.
+
+Optional offline Savitzky–Golay smoothing (7 frames, polynomial order 3) is reported separately. Its lower split-row noise comes with changed temporal bandwidth and trajectory distortion: the RMS change of the inter-frame step relative to the unsmoothed harmonic method is 0.385–1.501 µm. The SG outcome is **not** used as a physical resolution claim.
+
+The notebook also includes a reproducible simulation of repeated 0–0.1 px known steps with explicitly synthetic noise. It compares mean, bias, standard deviation and RMSE; this is algorithm validation, not experimental calibration. To verify physical resolution, acquire static sequences, perform repeated traceable small steps in both directions at multiple grating phases, measure detection probability and false positives, and calibrate object-plane magnification.
+
+New [filtered results](Subpixel-Processing/results/img_0112226/filtered/):
+- `filter_summary.csv`: all methods, precision in pixels and nm, conditional 3σ (unsmoothed methods only).
+- `filter_quality.csv`: included/rejected harmonics, phase-quality diagnostics and temporal filter distortion.
+- `filtered_frames.csv`: per-frame original phase, harmonic and temporal-filter trajectories and steps.
+- `synthetic_step_test.csv`: known-step simulation results, not measured resolution.
+- `filter_comparison.png`, `synthetic_step_test.png`: representative figures.
+
+![Comparison of inter-frame noise and spatial channel disagreement](Subpixel-Processing/results/img_0112226/filtered/filter_comparison.png)
 
 ### Verification
 
@@ -71,7 +97,7 @@ No fixed 80-pixel period, assumed 0.5-pixel experimental step, forced mean calib
 python -m unittest discover -s Subpixel-Processing/tests -v
 ```
 
-Tests check native TIFF readout and numeric ordering, known fractional shifts (including phase wraps and motion sign), simulated nonuniform illumination and noise, and rejection of degenerate inputs. These are algorithm tests, not experimental calibration.
+Tests check native TIFF readout and numeric ordering, known fractional shifts (including phase wraps and motion sign), simulated nonuniform illumination and noise, rejection of degenerate inputs, harmonic selection, known small-step simulation and Savitzky–Golay polynomial preservation. These are algorithm tests, not experimental calibration.
 
 ## Synthetic diffusion experiments
 
@@ -103,7 +129,8 @@ DiffScale/
 │   ├── notebooks/Subpixel.ipynb
 │   ├── results/img_0112226/  # Measured-result snapshot
 │   ├── real_tiff.py          # Reusable TIFF/contrast/phase analysis
-│   ├── tests/test_real_tiff.py
+│   ├── filtered_readout.py   # Additive spatial/temporal filtering
+│   ├── tests/                # Baseline and filter verification
 │   └── requirements.txt      # Lightweight analysis dependencies
 ├── requirements.txt          # Synthetic pipeline dependencies
 └── README.md
